@@ -1,0 +1,42 @@
+name: Build dylib
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/**"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile AntunesQishuiTweak.dylib (arm64)
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang -dynamiclib -arch arm64 \
+            -isysroot "$SDK" \
+            -miphoneos-version-min=16.0 \
+            -fobjc-arc -O2 -Wall \
+            -install_name @executable_path/Frameworks/AntunesQishuiTweak.dylib \
+            -framework Foundation -framework UIKit -framework MediaPlayer \
+            -framework Security -framework QuartzCore \
+            -o AntunesQishuiTweak.dylib \
+            src/AntunesQishuiTweak.m
+          file AntunesQishuiTweak.dylib
+          otool -L AntunesQishuiTweak.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AntunesQishuiTweak-dylib
+          path: AntunesQishuiTweak.dylib
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -o '0\.[0-9]*\.[0-9]*' src/AntunesQishuiTweak.m | head -1)
+          TAG="v${VER:-build-${{ github.run_number }}}"
+          gh release create "$TAG" AntunesQishuiTweak.dylib --title "AntunesQishuiTweak $TAG" --notes "Antunes 汽水音乐听歌时长同步插件：按歌名+歌手匹配汽水曲目，经签名机上报时长；双指轻点/长按打开面板与日志。" || gh release upload "$TAG" AntunesQishuiTweak.dylib --clobber
